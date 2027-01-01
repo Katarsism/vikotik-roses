@@ -39,7 +39,7 @@ header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
 header p  { color: var(--dim); font-size: 12px; margin-top: 2px; }
 
 .stage {
-  flex: 0 1 auto;             /* не растягивается на всю высоту */
+  flex: 0 1 auto;
   min-height: 0;
   width: 100%;
   max-width: 760px;
@@ -54,10 +54,13 @@ header p  { color: var(--dim); font-size: 12px; margin-top: 2px; }
 .scene-wrap {
   position: relative;
   width: 100%;
-  aspect-ratio: 120 / 86;     /* ключевое: держит пропорцию ASCII-сетки */
+  aspect-ratio: 4 / 3;        /* фиксируем горизонтальную пропорцию */
+  max-height: 62dvh;          /* не выше ~62% экрана */
   background: #000;
   overflow: hidden;
   display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 #scene {

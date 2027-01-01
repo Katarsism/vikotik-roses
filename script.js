@@ -844,14 +844,23 @@ function fitCameraToModel() {
 
   controls.target.copy(center);
 
-  const radius = Math.max(size.x, size.y, size.z) * 0.62;
+  // На вертикальном телефоне букет шире, чем высок, поэтому вписываем
+  // по наибольшему из (ширина / аспект, высота) с запасом
+  const radiusX = size.x * 0.55;
+  const radiusY = size.y * 0.55;
+  const radiusZ = size.z * 0.55;
 
   const vFov = THREE.MathUtils.degToRad(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
 
-  const distV = radius / Math.sin(vFov / 2);
-  const distH = radius / Math.sin(hFov / 2);
-  const dist = Math.max(distV, distH) * 1.12;
+  // расстояние, чтобы модель влезла по высоте
+  const distV = radiusY / Math.sin(vFov / 2);
+  // расстояние, чтобы модель влезла по ширине
+  const distH = radiusX / Math.sin(hFov / 2);
+  // расстояние, чтобы модель влезла по глубине (на всякий случай)
+  const distZ = radiusZ / Math.sin(Math.min(vFov, hFov) / 2);
+
+  const dist = Math.max(distV, distH, distZ) * 1.12;
 
   const dir = camera.position.clone().sub(controls.target).normalize();
   camera.position.copy(center).add(dir.multiplyScalar(dist));
