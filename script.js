@@ -69,8 +69,8 @@ if (musicBtn) {
   });
 }
 /* ---------- Константы ---------- */
-const GRID_W = 120;   // было 160 — символы крупнее
-const GRID_H = 86;    // пропорция 120:86 ≈ 100:72
+const GRID_W = 96;    // чуть крупнее символы
+const GRID_H = 72;
 const RAMP   = ".:-=+*#%@";
 
 /* ---------- Настройки (фиксированные) ---------- */
@@ -706,10 +706,16 @@ function drawASCII(canvas, pixels) {
   c.fillStyle = '#000';
   c.fillRect(0, 0, w, h);
 
-  const cw = w / GRID_W;
-  const ch = h / GRID_H;
-  const fontSize = Math.min(cw, ch) * 1.05;   // чуть крупнее — читаемее
+  // Вписываем сетку 96×72 в реальный прямоугольник канваса без искажения
+  const scale = Math.min(w / GRID_W, h / GRID_H);
+  const cw = scale;            // ширина ячейки
+  const ch = scale;            // высота ячейки (квадратные клетки!)
+  const gridPxW = GRID_W * cw;
+  const gridPxH = GRID_H * ch;
+  const offX = (w - gridPxW) / 2;
+  const offY = (h - gridPxH) / 2;
 
+  const fontSize = scale * 1.02;
   c.font = `${fontSize}px "Cascadia Code", Consolas, "Courier New", monospace`;
   c.textBaseline = 'middle';
   c.textAlign = 'center';
@@ -730,22 +736,30 @@ function drawASCII(canvas, pixels) {
       if (a < 10) continue;
 
       let lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
-      lum = Math.pow(lum, 0.78);
-      if (lum < 0.015) continue;
+      // На мобиле/узком экране делаем гамму мягче, чтобы не тонуло в чёрном
+      const gamma = (w < 500) ? 0.62 : 0.78;
+      lum = Math.pow(lum, gamma);
+      if (lum < 0.012) continue;
 
       let ci = Math.floor(lum * rampLen);
       if (ci >= rampLen) ci = rampLen - 1;
       const ch2 = ramp[ci];
       if (ch2 === ' ') continue;
 
-      const px = (gx + 0.5) * cw;
-      const py = (gy + 0.5) * ch;
+      const px = offX + (gx + 0.5) * cw;
+      const py = offY + (gy + 0.5) * ch;
 
-      c.fillStyle = `rgb(${r},${g},${b})`;
+      // Небольшая яркостная подтяжка на мобиле
+      const boost = (w < 500) ? 1.18 : 1.0;
+      const rr = Math.min(255, Math.round(r * boost));
+      const gg = Math.min(255, Math.round(g * boost));
+      const bb = Math.min(255, Math.round(b * boost));
+
+      c.fillStyle = `rgb(${rr},${gg},${bb})`;
       c.fillText(ch2, px, py);
 
-      if (lum > 0.74 && glowCells.length < 120) {
-        glowCells.push({ x: px, y: py, ch: ch2, color: `rgb(${r},${g},${b})` });
+      if (lum > 0.72 && glowCells.length < 120) {
+        glowCells.push({ x: px, y: py, ch: ch2, color: `rgb(${rr},${gg},${bb})` });
       }
     }
   }
@@ -756,7 +770,7 @@ function drawASCII(canvas, pixels) {
     for (let i = 0; i < lim; i++) {
       const gc = glowCells[i];
       c.shadowColor = gc.color;
-      c.shadowBlur = fontSize * 0.75;
+      c.shadowBlur = fontSize * 0.8;
       c.fillStyle = gc.color;
       c.fillText(gc.ch, gc.x, gc.y);
     }
@@ -764,51 +778,42 @@ function drawASCII(canvas, pixels) {
     c.globalCompositeOperation = 'source-over';
   }
 
-  drawSparkles(c, w, h, cw, ch, fontSize);
+  // Сердечки рисуем в той же системе координат
+  drawSparkles(c, w, h, cw, ch, fontSize, offX, offY);
 }
 
 /* ---------- Летящие сердечки ♡ ---------- */
-function drawSparkles(c, w, h, cw, ch, fontSize) {
+function drawSparkles(c, w, h, cw, ch, fontSize, offX, offY) {
   const amount = settings.twinkle / 100;
   if (amount <= 0) return;
 
-  // в 3 раза больше частиц, чем раньше
   const count = Math.max(18, Math.floor(48 * amount));
-  const heartSize = fontSize * 1.05;
+  const heartSize = fontSize * 1.15;
 
   c.save();
-  c.font = `${heartSize}px "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", sans-serif`;
   c.textBaseline = 'middle';
   c.textAlign = 'center';
 
-  // тёплая палитра сердечек
   const palette = ['#ff5c7a', '#ff7fa8', '#ffb3c6', '#ffd1dc', '#ff3b6b', '#ff9ebb'];
 
   for (let i = 0; i < count; i++) {
-    // своя фаза и скорость для каждого сердечка
     const speed = 0.012 + ((i * 37) % 11) * 0.0014;
     const t = ((frame * speed + i * 0.37) % 1);
 
-    // плавное покачивание по X + распределение по всей ширине
     const baseX = ((i * 73) % 100) / 100;
-    const x = (baseX * 0.92 + 0.04 + Math.sin(i * 1.7 + frame * 0.02) * 0.045) * GRID_W;
-    const y = GRID_H - t * GRID_H * 0.95;
+    const gx = baseX * (GRID_W - 4) + 2 + Math.sin(i * 1.7 + frame * 0.02) * 2.2;
+    const gy = (GRID_H - 2) - t * (GRID_H - 4);
 
-    // жизнь сердечка: появляется → ярко → тает
-    const alpha = Math.sin(t * Math.PI) * amount * (0.45 + ((i * 13) % 6) * 0.09);
-
-    // размер слегка «дышит»
-    const scale = 0.75 + 0.45 * Math.sin(i * 2.1 + frame * 0.03);
-    const size = heartSize * scale;
+    const alpha = Math.sin(t * Math.PI) * amount * (0.55 + ((i * 13) % 6) * 0.08);
+    const scale = 0.8 + 0.4 * Math.sin(i * 2.1 + frame * 0.03);
 
     const col = palette[i % palette.length];
-
-    c.globalAlpha = alpha;
+    c.globalAlpha = Math.min(1, alpha);
     c.fillStyle = col;
     c.shadowColor = col;
-    c.shadowBlur = 9;
-    c.font = `${size}px "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", sans-serif`;
-    c.fillText('♡', (x + 0.5) * cw, (y + 0.5) * ch);
+    c.shadowBlur = 8;
+    c.font = `${heartSize * scale}px "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", sans-serif`;
+    c.fillText('♡', offX + (gx + 0.5) * cw, offY + (gy + 0.5) * ch);
   }
 
   c.restore();
