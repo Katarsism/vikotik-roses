@@ -117,22 +117,22 @@ renderer.setClearAlpha(1);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 
-const camera = new THREE.PerspectiveCamera(42, GRID_W / GRID_H, 0.1, 100);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
 camera.position.set(0, 0.38, 3.1);
 
 /* ---------- OrbitControls ----------
-   enableDamping = false — чтобы после отпускания пальцев
-   камера НЕ возвращалась обратно */
+   enableDamping = false — после отпускания пальцев
+   камера НЕ возвращается обратно. controls.update()
+   в animate() не вызывается — поэтому нет «пружины». */
 const controls = new OrbitControls(camera, sceneCanvas);
 controls.enableDamping = false;
 controls.rotateSpeed = 0.9;
 controls.zoomSpeed = 0.85;
 controls.enablePan = false;
-controls.minDistance = 1.2;
-controls.maxDistance = 10.0;
+controls.minDistance = 0.8;
+controls.maxDistance = 12.0;
 controls.target.set(0, 0.20, 0);
-controls.autoRotate = settings.autoRotate;
-controls.autoRotateSpeed = 1.0;
+controls.autoRotate = false;        // автоповорот делаем вручную
 controls.touches = {
   ONE: THREE.TOUCH.ROTATE,
   TWO: THREE.TOUCH.DOLLY_ROTATE,
@@ -268,10 +268,6 @@ const GEO = {
   thorn:  new THREE.ConeGeometry(1, 1, 6),
   sepal:  new THREE.ConeGeometry(1, 1, 4),
 };
-
-/* ============================================================
-   17 ОСНОВНЫХ СТЕБЛЕЙ
-   ============================================================ */
 
 function generateMainStems() {
   const rnd = mulberry32(0xC0FFEE);
@@ -697,15 +693,11 @@ function drawASCII(canvas, pixels) {
   c.fillStyle = '#000';
   c.fillRect(0, 0, w, h);
 
-  const scale = Math.min(w / GRID_W, h / GRID_H);
-  const cw = scale;
-  const ch = scale;
-  const gridPxW = GRID_W * cw;
-  const gridPxH = GRID_H * ch;
-  const offX = (w - gridPxW) / 2;
-  const offY = (h - gridPxH) / 2;
+  // Заполняем ВСЮ площадь контейнера по обеим осям — без чёрных полос.
+  const cw = w / GRID_W;
+  const ch = h / GRID_H;
 
-  const fontSize = scale * 1.02;
+  const fontSize = Math.min(cw, ch) * 1.05;
   c.font = `${fontSize}px "Cascadia Code", Consolas, "Courier New", monospace`;
   c.textBaseline = 'middle';
   c.textAlign = 'center';
@@ -735,8 +727,8 @@ function drawASCII(canvas, pixels) {
       const ch2 = ramp[ci];
       if (ch2 === ' ') continue;
 
-      const px = offX + (gx + 0.5) * cw;
-      const py = offY + (gy + 0.5) * ch;
+      const px = (gx + 0.5) * cw;
+      const py = (gy + 0.5) * ch;
 
       const boost = (w < 500) ? 1.18 : 1.0;
       const rr = Math.min(255, Math.round(r * boost));
@@ -766,11 +758,11 @@ function drawASCII(canvas, pixels) {
     c.globalCompositeOperation = 'source-over';
   }
 
-  drawSparkles(c, w, h, cw, ch, fontSize, offX, offY);
+  drawSparkles(c, w, h, cw, ch, fontSize);
 }
 
 /* ---------- Летящие сердечки ♡ ---------- */
-function drawSparkles(c, w, h, cw, ch, fontSize, offX, offY) {
+function drawSparkles(c, w, h, cw, ch, fontSize) {
   const amount = settings.twinkle / 100;
   if (amount <= 0) return;
 
@@ -800,7 +792,7 @@ function drawSparkles(c, w, h, cw, ch, fontSize, offX, offY) {
     c.shadowColor = col;
     c.shadowBlur = 8;
     c.font = `${heartSize * scale}px "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", sans-serif`;
-    c.fillText('♡', offX + (gx + 0.5) * cw, offY + (gy + 0.5) * ch);
+    c.fillText('♡', (gx + 0.5) * cw, (gy + 0.5) * ch);
   }
 
   c.restore();
@@ -820,7 +812,9 @@ function fitCanvas() {
   if (w > 0 && h > 0) {
     sceneCanvas.width = Math.floor(w);
     sceneCanvas.height = Math.floor(h);
-    camera.aspect = GRID_W / GRID_H;
+    // Аспект камеры = аспект реального контейнера,
+    // чтобы не было чёрных полос сверху/снизу.
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
 }
@@ -845,12 +839,12 @@ function fitCameraToModel() {
   const distH = radiusX / Math.sin(hFov / 2);
   const distZ = radiusZ / Math.sin(Math.min(vFov, hFov) / 2);
 
-  const dist = Math.max(distV, distH, distZ) * 1.12;
+  const dist = Math.max(distV, distH, distZ) * 1.08;
 
   const dir = camera.position.clone().sub(controls.target).normalize();
   camera.position.copy(center).add(dir.multiplyScalar(dist));
 
-  controls.update();
+  camera.lookAt(controls.target);
 }
 
 /* ============================================================
@@ -873,9 +867,10 @@ function animate() {
   requestAnimationFrame(animate);
   frame++;
 
-  // Автоповорот крутим вручную, чтобы не зависеть от damping
+  // Автоповорот вручную — не трогаем OrbitControls,
+  // поэтому зум пользователя сохраняется и камера не «пружинит».
   if (controls.autoRotate) {
-    const yaw = 0.004; // скорость автоповорота
+    const yaw = 0.004;
     const offset = camera.position.clone().sub(controls.target);
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const x = offset.x * cosY + offset.z * sinY;
