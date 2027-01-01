@@ -820,8 +820,6 @@ function fitCanvas() {
   if (w > 0 && h > 0) {
     sceneCanvas.width = Math.floor(w);
     sceneCanvas.height = Math.floor(h);
-    // При изменении пропорций канваса обновляем аспект камеры,
-    // но НЕ трогаем позицию/зум
     camera.aspect = GRID_W / GRID_H;
     camera.updateProjectionMatrix();
   }
@@ -852,8 +850,6 @@ function fitCameraToModel() {
   const dir = camera.position.clone().sub(controls.target).normalize();
   camera.position.copy(center).add(dir.multiplyScalar(dist));
 
-  // НЕ меняем minDistance/maxDistance при повторных фитах —
-  // они заданы жёстко при создании controls
   controls.update();
 }
 
@@ -876,8 +872,18 @@ function renderFrame() {
 function animate() {
   requestAnimationFrame(animate);
   frame++;
-  controls.autoRotate = settings.autoRotate;
-  controls.update();
+
+  // Автоповорот крутим вручную, чтобы не зависеть от damping
+  if (controls.autoRotate) {
+    const yaw = 0.004; // скорость автоповорота
+    const offset = camera.position.clone().sub(controls.target);
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const x = offset.x * cosY + offset.z * sinY;
+    const z = -offset.x * sinY + offset.z * cosY;
+    camera.position.set(controls.target.x + x, camera.position.y, controls.target.z + z);
+    camera.lookAt(controls.target);
+  }
+
   renderFrame();
 }
 
