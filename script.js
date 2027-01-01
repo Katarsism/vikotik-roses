@@ -1,8 +1,5 @@
 /* ============================================================
-   КУСТОВЫЕ РОЗЫ — 3D ASCII (17 стеблей, ~70+ цветков)
-   Сетка 120×86 — символы крупнее и читаемее.
-   Бокаловидные бутоны, разного размера, наклонены по-разному.
-   Внизу модели меньше листьев.
+   КУСТОВЫЕ РОЗЫ — 3D ASCII
    ============================================================ */
 
 import * as THREE from 'three';
@@ -50,14 +47,18 @@ function toggleMusic() {
   }
 }
 
-// Пытаемся удержать громкость на 50% при каждом изменении
 if (bgMusic) {
   bgMusic.addEventListener('volumechange', enforceVolume);
-  bgMusic.addEventListener('play', () => { enforceVolume(); musicStarted = true; if (musicBtn) musicBtn.classList.add('playing'); });
-  bgMusic.addEventListener('pause', () => { if (musicBtn) musicBtn.classList.remove('playing'); });
+  bgMusic.addEventListener('play', () => {
+    enforceVolume();
+    musicStarted = true;
+    if (musicBtn) musicBtn.classList.add('playing');
+  });
+  bgMusic.addEventListener('pause', () => {
+    if (musicBtn) musicBtn.classList.remove('playing');
+  });
 }
 
-/* Автозапуск при первом действии пользователя */
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => {
   window.addEventListener(ev, startMusic, { once: true, passive: true });
 });
@@ -68,12 +69,13 @@ if (musicBtn) {
     toggleMusic();
   });
 }
+
 /* ---------- Константы ---------- */
-const GRID_W = 96;    // чуть крупнее символы
+const GRID_W = 96;
 const GRID_H = 72;
 const RAMP   = ".:-=+*#%@";
 
-/* ---------- Настройки (фиксированные) ---------- */
+/* ---------- Настройки ---------- */
 const settings = {
   petalColor: '#c01030',
   petals: 7,
@@ -118,14 +120,16 @@ scene.background = new THREE.Color(0x000000);
 const camera = new THREE.PerspectiveCamera(42, GRID_W / GRID_H, 0.1, 100);
 camera.position.set(0, 0.38, 3.1);
 
+/* ---------- OrbitControls ----------
+   enableDamping = false — чтобы после отпускания пальцев
+   камера НЕ возвращалась обратно */
 const controls = new OrbitControls(camera, sceneCanvas);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.rotateSpeed = 0.85;
-controls.zoomSpeed = 0.8;
+controls.enableDamping = false;
+controls.rotateSpeed = 0.9;
+controls.zoomSpeed = 0.85;
 controls.enablePan = false;
-controls.minDistance = 1.4;
-controls.maxDistance = 8.0;
+controls.minDistance = 1.2;
+controls.maxDistance = 10.0;
 controls.target.set(0, 0.20, 0);
 controls.autoRotate = settings.autoRotate;
 controls.autoRotateSpeed = 1.0;
@@ -266,7 +270,7 @@ const GEO = {
 };
 
 /* ============================================================
-   17 ОСНОВНЫХ СТЕБЛЕЙ: центр + 6 средних + 10 внешних
+   17 ОСНОВНЫХ СТЕБЛЕЙ
    ============================================================ */
 
 function generateMainStems() {
@@ -360,7 +364,6 @@ function buildSprayBranch(st, mats, petalCount, withThorns) {
   g.add(main.mesh);
   const curve = main.curve;
 
-  /* ----- шипы ----- */
   if (withThorns) {
     [0.18, 0.34, 0.50, 0.66, 0.82].forEach(t => {
       const p = curve.getPoint(t);
@@ -380,7 +383,6 @@ function buildSprayBranch(st, mats, petalCount, withThorns) {
     });
   }
 
-  /* ----- листья: только в средней/верхней части стебля ----- */
   const leafTs = [0.56, 0.72];
   leafTs.forEach((t, i) => {
     const p = curve.getPoint(t);
@@ -398,7 +400,6 @@ function buildSprayBranch(st, mats, petalCount, withThorns) {
     addLeafWithPetiole(g, p, outward, 0.088, 0.045, 0.011, 0.042, leafMat, mats.stem);
   });
 
-  /* ----- боковые цветоносы ----- */
   const clusterCount = st.clusterCount;
   for (let c = 0; c < clusterCount; c++) {
     const t = 0.52 + (c / Math.max(1, clusterCount)) * 0.40 + rnd() * 0.03;
@@ -457,7 +458,6 @@ function buildSprayBranch(st, mats, petalCount, withThorns) {
     g.add(buildBudHead(headPos, budSize, mats, rnd, budUp));
   }
 
-  /* ----- главный цветок на верхушке ----- */
   const topPoint = curve.getPoint(1);
   const topTangent = curve.getTangent(1).normalize();
 
@@ -482,7 +482,6 @@ function V_norm(v) {
   return new THREE.Vector3(v.x / l, v.y / l, v.z / l);
 }
 
-/* Лист с черешком */
 function addLeafWithPetiole(g, origin, dir, leafLen, petioleLen, petioleR, leafW, leafMat, stemMat) {
   const petioleEnd = origin.clone().add(dir.clone().multiplyScalar(petioleLen));
   g.add(buildStemTube([origin.clone(), petioleEnd.clone()], petioleR, stemMat, 6, 4).mesh);
@@ -495,10 +494,6 @@ function addLeafWithPetiole(g, origin, dir, leafLen, petioleLen, petioleR, leafW
   );
   g.add(leaf);
 }
-
-/* ============================================================
-   ЧАШЕЛИСТИКИ
-   ============================================================ */
 
 function addSepals(g, pos, size, mats, rnd, upDir) {
   const up = upDir ? upDir.clone() : new THREE.Vector3(0, 1, 0);
@@ -534,10 +529,6 @@ function addSepals(g, pos, size, mats, rnd, upDir) {
     g.add(sepal);
   }
 }
-
-/* ============================================================
-   СТЕБЕЛЬ (кривая)
-   ============================================================ */
 
 function buildStemTube(points, radius, mat, segments = 24, radial = 5) {
   const curve = new THREE.CatmullRomCurve3(points);
@@ -706,10 +697,9 @@ function drawASCII(canvas, pixels) {
   c.fillStyle = '#000';
   c.fillRect(0, 0, w, h);
 
-  // Вписываем сетку 96×72 в реальный прямоугольник канваса без искажения
   const scale = Math.min(w / GRID_W, h / GRID_H);
-  const cw = scale;            // ширина ячейки
-  const ch = scale;            // высота ячейки (квадратные клетки!)
+  const cw = scale;
+  const ch = scale;
   const gridPxW = GRID_W * cw;
   const gridPxH = GRID_H * ch;
   const offX = (w - gridPxW) / 2;
@@ -736,7 +726,6 @@ function drawASCII(canvas, pixels) {
       if (a < 10) continue;
 
       let lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
-      // На мобиле/узком экране делаем гамму мягче, чтобы не тонуло в чёрном
       const gamma = (w < 500) ? 0.62 : 0.78;
       lum = Math.pow(lum, gamma);
       if (lum < 0.012) continue;
@@ -749,7 +738,6 @@ function drawASCII(canvas, pixels) {
       const px = offX + (gx + 0.5) * cw;
       const py = offY + (gy + 0.5) * ch;
 
-      // Небольшая яркостная подтяжка на мобиле
       const boost = (w < 500) ? 1.18 : 1.0;
       const rr = Math.min(255, Math.round(r * boost));
       const gg = Math.min(255, Math.round(g * boost));
@@ -778,7 +766,6 @@ function drawASCII(canvas, pixels) {
     c.globalCompositeOperation = 'source-over';
   }
 
-  // Сердечки рисуем в той же системе координат
   drawSparkles(c, w, h, cw, ch, fontSize, offX, offY);
 }
 
@@ -820,6 +807,7 @@ function drawSparkles(c, w, h, cw, ch, fontSize, offX, offY) {
   c.globalAlpha = 1;
   c.shadowBlur = 0;
 }
+
 /* ============================================================
    РАЗМЕРЫ И ВПИСЫВАНИЕ
    ============================================================ */
@@ -832,6 +820,10 @@ function fitCanvas() {
   if (w > 0 && h > 0) {
     sceneCanvas.width = Math.floor(w);
     sceneCanvas.height = Math.floor(h);
+    // При изменении пропорций канваса обновляем аспект камеры,
+    // но НЕ трогаем позицию/зум
+    camera.aspect = GRID_W / GRID_H;
+    camera.updateProjectionMatrix();
   }
 }
 
@@ -844,8 +836,6 @@ function fitCameraToModel() {
 
   controls.target.copy(center);
 
-  // На вертикальном телефоне букет шире, чем высок, поэтому вписываем
-  // по наибольшему из (ширина / аспект, высота) с запасом
   const radiusX = size.x * 0.55;
   const radiusY = size.y * 0.55;
   const radiusZ = size.z * 0.55;
@@ -853,11 +843,8 @@ function fitCameraToModel() {
   const vFov = THREE.MathUtils.degToRad(camera.fov);
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
 
-  // расстояние, чтобы модель влезла по высоте
   const distV = radiusY / Math.sin(vFov / 2);
-  // расстояние, чтобы модель влезла по ширине
   const distH = radiusX / Math.sin(hFov / 2);
-  // расстояние, чтобы модель влезла по глубине (на всякий случай)
   const distZ = radiusZ / Math.sin(Math.min(vFov, hFov) / 2);
 
   const dist = Math.max(distV, distH, distZ) * 1.12;
@@ -865,8 +852,8 @@ function fitCameraToModel() {
   const dir = camera.position.clone().sub(controls.target).normalize();
   camera.position.copy(center).add(dir.multiplyScalar(dist));
 
-  controls.minDistance = dist * 0.6;
-  controls.maxDistance = dist * 1.6;
+  // НЕ меняем minDistance/maxDistance при повторных фитах —
+  // они заданы жёстко при создании controls
   controls.update();
 }
 
@@ -916,7 +903,7 @@ function init() {
 
 window.addEventListener('resize', () => {
   fitCanvas();
-  fitCameraToModel();
+  // НЕ вызываем fitCameraToModel — пользовательский зум сохраняется
 });
 
 let lastTap = 0;
@@ -949,12 +936,10 @@ function highlightLine(raw) {
   while (i < n) {
     const ch = raw[i];
 
-    // комментарий //
     if (ch === '/' && raw[i + 1] === '/') {
       out.push(`<span class="tok-com">${escapeHtml(raw.slice(i))}</span>`);
       break;
     }
-    // комментарий /* ... */
     if (ch === '/' && raw[i + 1] === '*') {
       const end = raw.indexOf('*/', i + 2);
       if (end !== -1) {
@@ -962,7 +947,6 @@ function highlightLine(raw) {
         i = end + 2; continue;
       }
     }
-    // строки
     if (ch === '"' || ch === "'" || ch === '`') {
       const q = ch;
       let j = i + 1;
@@ -974,14 +958,12 @@ function highlightLine(raw) {
       out.push(`<span class="tok-str">${escapeHtml(raw.slice(i, j))}</span>`);
       i = j; continue;
     }
-    // числа
     if (/[0-9]/.test(ch) && (i === 0 || !/[A-Za-z_$]/.test(raw[i - 1]))) {
       let j = i;
       while (j < n && /[0-9a-fA-FxX._]/.test(raw[j])) j++;
       out.push(`<span class="tok-num">${escapeHtml(raw.slice(i, j))}</span>`);
       i = j; continue;
     }
-    // идентификаторы / ключевые слова
     if (/[A-Za-z_$]/.test(ch)) {
       let j = i;
       while (j < n && /[A-Za-z0-9_$]/.test(raw[j])) j++;
@@ -994,12 +976,10 @@ function highlightLine(raw) {
       out.push(`<span class="${cls}">${escapeHtml(word)}</span>`);
       i = j; continue;
     }
-    // пунктуация
     if (/[{}()\[\];,.]/.test(ch)) {
       out.push(`<span class="tok-punc">${escapeHtml(ch)}</span>`);
       i++; continue;
     }
-    // операторы
     if (/[+\-*/%=<>!&|^~?:]/.test(ch)) {
       out.push(`<span class="tok-op">${escapeHtml(ch)}</span>`);
       i++; continue;
@@ -1026,7 +1006,7 @@ async function setupBgCode() {
     src = `import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const GRID_W = 120, GRID_H = 86;
+const GRID_W = 96, GRID_H = 72;
 const RAMP = ".:-=+*#%@";
 
 function buildBouquet() {
@@ -1060,14 +1040,13 @@ function drawASCII(canvas, pixels) {
 init();`;
   }
 
-    const rawLines = src.replace(/\t/g, '  ').split(/\r?\n/);
+  const rawLines = src.replace(/\t/g, '  ').split(/\r?\n/);
   const lines = [];
   let inBlockComment = false;
 
   for (const ln of rawLines) {
     let t = ln;
 
-    // многострочный комментарий /* ... */
     if (inBlockComment) {
       const end = t.indexOf('*/');
       if (end === -1) continue;
@@ -1076,7 +1055,6 @@ init();`;
       if (!t.trim()) continue;
     }
 
-    // начало многострочного комментария
     const startBlock = t.indexOf('/*');
     if (startBlock !== -1) {
       const end = t.indexOf('*/', startBlock + 2);
@@ -1089,7 +1067,6 @@ init();`;
       if (!t.trim()) continue;
     }
 
-    // однострочный комментарий //
     const lineComment = t.indexOf('//');
     if (lineComment !== -1) {
       t = t.slice(0, lineComment);
@@ -1104,7 +1081,6 @@ init();`;
 
   const highlighted = lines.map(highlightLine);
 
-  // сколько строк влезает в высоту + запас
   const lineH = 18;
   const needRows = Math.ceil(window.innerHeight / lineH) + 40;
 
