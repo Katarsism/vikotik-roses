@@ -13,7 +13,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const bgMusic  = document.getElementById('bgMusic');
 const musicBtn = document.getElementById('musicBtn');
 let musicStarted = false;
-const MUSIC_VOLUME = 0.5;
+const MUSIC_VOLUME = 0.15;
 
 function enforceVolume() {
   if (!bgMusic) return;
