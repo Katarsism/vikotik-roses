@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Кустовые розы — 3D ASCII букет</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<header>
+  <h1>♡ Викотик ♡</h1>
+  <p>Кустовые розы</p>
+</header>
+
+<div class="stage" id="stage">
+  <div class="scene-wrap">
+    <canvas id="scene"></canvas>
+    <div class="loading" id="loading">Загрузка 3D…</div>
+    <button class="music-btn" id="musicBtn" aria-label="Включить музыку">♪</button>
+  </div>
+  <div class="hint" id="hint">потяни — вращение ✦ щипок — масштаб ✦ двойной тап — сброс</div>
+</div>
+
+<audio id="bgMusic" loop preload="auto">
+  <source src="music.mp3" type="audio/mpeg">
+</audio>
+
+<div class="bg-code left"  id="bgCodeLeft"  aria-hidden="true"></div>
+<div class="bg-code right" id="bgCodeRight" aria-hidden="true"></div>
+<script type="module" src="script.js"></script>
+</body>
+</html>
