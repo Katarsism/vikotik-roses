@@ -1,25 +1,23 @@
 /* ============================================================
    КУСТОВЫЕ РОЗЫ — 3D ASCII
+   Своё управление камерой (без OrbitControls-пружины)
    ============================================================ */
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /* ============================================================
-   ФОНОВАЯ МУЗЫКА — всегда 50% громкости
+   ФОНОВАЯ МУЗЫКА
    ============================================================ */
 
 const bgMusic  = document.getElementById('bgMusic');
 const musicBtn = document.getElementById('musicBtn');
 let musicStarted = false;
-
 const MUSIC_VOLUME = 0.5;
 
 function enforceVolume() {
   if (!bgMusic) return;
-  if (Math.abs(bgMusic.volume - MUSIC_VOLUME) > 0.001) {
-    bgMusic.volume = MUSIC_VOLUME;
-  }
+  if (Math.abs(bgMusic.volume - MUSIC_VOLUME) > 0.001) bgMusic.volume = MUSIC_VOLUME;
 }
 
 function startMusic() {
@@ -75,7 +73,6 @@ const GRID_W = 96;
 const GRID_H = 72;
 const RAMP   = ".:-=+*#%@";
 
-/* ---------- Настройки ---------- */
 const settings = {
   petalColor: '#c01030',
   petals: 7,
@@ -84,7 +81,6 @@ const settings = {
   autoRotate: true,
 };
 
-/* ---------- DOM ---------- */
 const sceneCanvas = document.getElementById('scene');
 const loadingEl   = document.getElementById('loading');
 
@@ -119,24 +115,6 @@ scene.background = new THREE.Color(0x000000);
 
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
 camera.position.set(0, 0.38, 3.1);
-
-/* ---------- OrbitControls ----------
-   enableDamping = false — после отпускания пальцев
-   камера НЕ возвращается обратно. controls.update()
-   в animate() не вызывается — поэтому нет «пружины». */
-const controls = new OrbitControls(camera, sceneCanvas);
-controls.enableDamping = false;
-controls.rotateSpeed = 0.9;
-controls.zoomSpeed = 0.85;
-controls.enablePan = false;
-controls.minDistance = 0.8;
-controls.maxDistance = 12.0;
-controls.target.set(0, 0.20, 0);
-controls.autoRotate = false;        // автоповорот делаем вручную
-controls.touches = {
-  ONE: THREE.TOUCH.ROTATE,
-  TWO: THREE.TOUCH.DOLLY_ROTATE,
-};
 
 /* ---------- Свет ---------- */
 const keyLight = new THREE.DirectionalLight(0xffffff, 4.2);
@@ -175,6 +153,101 @@ const renderTarget = new THREE.WebGLRenderTarget(GRID_W, GRID_H, {
   stencilBuffer: false,
 });
 const pixelBuffer = new Uint8Array(GRID_W * GRID_H * 4);
+
+/* ============================================================
+   УПРАВЛЕНИЕ КАМЕРОЙ (своё, без «пружины»)
+   ============================================================ */
+
+let camYaw   = 0.65;   // горизонтальный поворот
+let camPitch = 0.18;   // вертикальный наклон
+let camDist  = 3.1;    // расстояние
+const camTarget = new THREE.Vector3(0, 0.20, 0);
+
+const MIN_DIST = 0.9;
+const MAX_DIST = 9.0;
+
+function updateCamera() {
+  camPitch = Math.max(-1.2, Math.min(1.2, camPitch));
+  camDist  = Math.max(MIN_DIST, Math.min(MAX_DIST, camDist));
+
+  const cp = Math.cos(camPitch);
+  const sp = Math.sin(camPitch);
+  const cy = Math.cos(camYaw);
+  const sy = Math.sin(camYaw);
+
+  camera.position.set(
+    camTarget.x + camDist * cp * sy,
+    camTarget.y + camDist * sp,
+    camTarget.z + camDist * cp * cy
+  );
+  camera.lookAt(camTarget);
+}
+
+/* ---------- Жесты: 1 палец — вращение, 2 — зум ---------- */
+
+const pointers = new Map();
+let lastPinchDist = 0;
+
+sceneCanvas.addEventListener('pointerdown', (e) => {
+  sceneCanvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size === 2) {
+    const pts = Array.from(pointers.values());
+    lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+});
+
+sceneCanvas.addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  const dx = e.clientX - prev.x;
+  const dy = e.clientY - prev.y;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size === 1) {
+    // вращение
+    camYaw   -= dx * 0.008;
+    camPitch += dy * 0.008;
+    updateCamera();
+  } else if (pointers.size === 2) {
+    // зум
+    const pts = Array.from(pointers.values());
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (lastPinchDist > 0) {
+      const k = lastPinchDist / dist;
+      camDist *= k;
+      updateCamera();
+    }
+    lastPinchDist = dist;
+  }
+});
+
+function releasePointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) lastPinchDist = 0;
+}
+
+sceneCanvas.addEventListener('pointerup', releasePointer);
+sceneCanvas.addEventListener('pointercancel', releasePointer);
+sceneCanvas.addEventListener('pointerleave', releasePointer);
+
+/* Колесо мыши (десктоп) */
+sceneCanvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  camDist *= (1 + e.deltaY * 0.001);
+  updateCamera();
+}, { passive: false });
+
+/* Двойной тап — сброс */
+let lastTap = 0;
+sceneCanvas.addEventListener('pointerup', () => {
+  const now = performance.now();
+  if (now - lastTap < 300) {
+    fitCameraToModel();
+  }
+  lastTap = now;
+});
 
 /* ============================================================
    МАТЕРИАЛЫ
@@ -238,13 +311,10 @@ function updatePetalColor() {
   const base = new THREE.Color(settings.petalColor);
   petalMats.mid.color.copy(base);
   petalMats.mid.emissive.copy(base).multiplyScalar(0.18);
-
   petalMats.light.color.copy(base).offsetHSL(0, 0, 0.18);
   petalMats.light.emissive.copy(base).multiplyScalar(0.22);
-
   petalMats.hi.color.copy(base).offsetHSL(0, 0, 0.36);
   petalMats.hi.emissive.copy(base).multiplyScalar(0.28);
-
   petalMats.center.color.copy(base).offsetHSL(0, 0, -0.28);
 }
 
@@ -327,10 +397,6 @@ function buildBouquet() {
 
   return group;
 }
-
-/* ============================================================
-   ВЕТКА-КУСТ
-   ============================================================ */
 
 function buildSprayBranch(st, mats, petalCount, withThorns) {
   const g = new THREE.Group();
@@ -532,10 +598,6 @@ function buildStemTube(points, radius, mat, segments = 24, radial = 5) {
   return { mesh: new THREE.Mesh(geo, mat), curve };
 }
 
-/* ============================================================
-   БУТОН — БОКАЛОВИДНЫЙ
-   ============================================================ */
-
 function buildBudHead(pos, size, mats, rnd, upDir) {
   const g = new THREE.Group();
   g.position.copy(pos);
@@ -591,10 +653,6 @@ function addBudPetal(g, size, angle, radiusFactor, scaleX, tilt, mat, rnd, yScal
   );
   g.add(petal);
 }
-
-/* ============================================================
-   ПОЛНОЦЕННАЯ КУСТОВАЯ РОЗА
-   ============================================================ */
 
 function buildRoseHead(pos, size, mats, petalCount, kind, rnd, upDir) {
   const g = new THREE.Group();
@@ -657,7 +715,7 @@ function addRosePetal(g, size, angle, radiusFactor, scaleX, tilt, mat, rnd, opts
 }
 
 /* ============================================================
-   ASCII-РЕНДЕР
+   ASCII-РЕНДЕР (заполняет весь экран без полос)
    ============================================================ */
 
 let currentBouquet = null;
@@ -693,7 +751,6 @@ function drawASCII(canvas, pixels) {
   c.fillStyle = '#000';
   c.fillRect(0, 0, w, h);
 
-  // Заполняем ВСЮ площадь контейнера по обеим осям — без чёрных полос.
   const cw = w / GRID_W;
   const ch = h / GRID_H;
 
@@ -761,7 +818,6 @@ function drawASCII(canvas, pixels) {
   drawSparkles(c, w, h, cw, ch, fontSize);
 }
 
-/* ---------- Летящие сердечки ♡ ---------- */
 function drawSparkles(c, w, h, cw, ch, fontSize) {
   const amount = settings.twinkle / 100;
   if (amount <= 0) return;
@@ -812,8 +868,6 @@ function fitCanvas() {
   if (w > 0 && h > 0) {
     sceneCanvas.width = Math.floor(w);
     sceneCanvas.height = Math.floor(h);
-    // Аспект камеры = аспект реального контейнера,
-    // чтобы не было чёрных полос сверху/снизу.
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -826,7 +880,7 @@ function fitCameraToModel() {
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
 
-  controls.target.copy(center);
+  camTarget.copy(center);
 
   const radiusX = size.x * 0.55;
   const radiusY = size.y * 0.55;
@@ -839,12 +893,11 @@ function fitCameraToModel() {
   const distH = radiusX / Math.sin(hFov / 2);
   const distZ = radiusZ / Math.sin(Math.min(vFov, hFov) / 2);
 
-  const dist = Math.max(distV, distH, distZ) * 1.08;
+  camDist = Math.max(distV, distH, distZ) * 1.08;
+  camYaw = 0.65;
+  camPitch = 0.18;
 
-  const dir = camera.position.clone().sub(controls.target).normalize();
-  camera.position.copy(center).add(dir.multiplyScalar(dist));
-
-  camera.lookAt(controls.target);
+  updateCamera();
 }
 
 /* ============================================================
@@ -867,16 +920,9 @@ function animate() {
   requestAnimationFrame(animate);
   frame++;
 
-  // Автоповорот вручную — не трогаем OrbitControls,
-  // поэтому зум пользователя сохраняется и камера не «пружинит».
-  if (controls.autoRotate) {
-    const yaw = 0.004;
-    const offset = camera.position.clone().sub(controls.target);
-    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-    const x = offset.x * cosY + offset.z * sinY;
-    const z = -offset.x * sinY + offset.z * cosY;
-    camera.position.set(controls.target.x + x, camera.position.y, controls.target.z + z);
-    camera.lookAt(controls.target);
+  if (settings.autoRotate && pointers.size === 0) {
+    camYaw += 0.004;
+    updateCamera();
   }
 
   renderFrame();
@@ -904,22 +950,13 @@ function init() {
 
 window.addEventListener('resize', () => {
   fitCanvas();
-  // НЕ вызываем fitCameraToModel — пользовательский зум сохраняется
-});
-
-let lastTap = 0;
-sceneCanvas.addEventListener('pointerup', () => {
-  const now = performance.now();
-  if (now - lastTap < 300) {
-    fitCameraToModel();
-  }
-  lastTap = now;
+  // НЕ сбрасываем камеру — пользовательский зум сохраняется
 });
 
 init();
 
 /* ============================================================
-   ФОНОВЫЙ КОД ПО БОКАМ — с подсветкой синтаксиса
+   ФОНОВЫЙ КОД ПО БОКАМ
    ============================================================ */
 
 const SYN_KW = /\b(import|from|export|const|let|var|function|return|if|else|for|while|switch|case|break|continue|new|class|extends|try|catch|finally|throw|async|await|of|in|typeof|instanceof|default|this)\b/;
@@ -936,7 +973,6 @@ function highlightLine(raw) {
 
   while (i < n) {
     const ch = raw[i];
-
     if (ch === '/' && raw[i + 1] === '/') {
       out.push(`<span class="tok-com">${escapeHtml(raw.slice(i))}</span>`);
       break;
@@ -985,7 +1021,6 @@ function highlightLine(raw) {
       out.push(`<span class="tok-op">${escapeHtml(ch)}</span>`);
       i++; continue;
     }
-
     out.push(escapeHtml(ch));
     i++;
   }
@@ -1005,39 +1040,8 @@ async function setupBgCode() {
 
   if (!src || src.length < 50) {
     src = `import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-
 const GRID_W = 96, GRID_H = 72;
 const RAMP = ".:-=+*#%@";
-
-function buildBouquet() {
-  const group = new THREE.Group();
-  MAIN_STEMS.forEach(st => {
-    group.add(buildSprayBranch(st, mats, settings.petals, settings.thorns));
-  });
-  return group;
-}
-
-function drawASCII(canvas, pixels) {
-  const c = canvas.getContext('2d');
-  const w = canvas.width, h = canvas.height;
-  c.fillStyle = '#000';
-  c.fillRect(0, 0, w, h);
-  for (let gy = 0; gy < GRID_H; gy++) {
-    const row = GRID_H - 1 - gy;
-    for (let gx = 0; gx < GRID_W; gx++) {
-      const idx = (row * GRID_W + gx) * 4;
-      const r = pixels[idx], g = pixels[idx+1], b = pixels[idx+2];
-      let lum = (r*0.299 + g*0.587 + b*0.114) / 255;
-      lum = Math.pow(lum, 0.78);
-      if (lum < 0.015) continue;
-      const ch2 = RAMP[Math.min(RAMP.length-1, Math.floor(lum*RAMP.length))];
-      c.fillStyle = \`rgb(\${r},\${g},\${b})\`;
-      c.fillText(ch2, (gx+0.5)*cw, (gy+0.5)*ch);
-    }
-  }
-}
-
 init();`;
   }
 
@@ -1047,7 +1051,6 @@ init();`;
 
   for (const ln of rawLines) {
     let t = ln;
-
     if (inBlockComment) {
       const end = t.indexOf('*/');
       if (end === -1) continue;
@@ -1055,7 +1058,6 @@ init();`;
       inBlockComment = false;
       if (!t.trim()) continue;
     }
-
     const startBlock = t.indexOf('/*');
     if (startBlock !== -1) {
       const end = t.indexOf('*/', startBlock + 2);
@@ -1067,21 +1069,15 @@ init();`;
       }
       if (!t.trim()) continue;
     }
-
     const lineComment = t.indexOf('//');
-    if (lineComment !== -1) {
-      t = t.slice(0, lineComment);
-    }
-
+    if (lineComment !== -1) t = t.slice(0, lineComment);
     t = t.replace(/\s+$/g, '');
     if (!t.trim()) continue;
-
     lines.push(t.length > 78 ? t.slice(0, 78) + '…' : t);
   }
   if (!lines.length) return;
 
   const highlighted = lines.map(highlightLine);
-
   const lineH = 18;
   const needRows = Math.ceil(window.innerHeight / lineH) + 40;
 

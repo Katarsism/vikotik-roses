@@ -53,14 +53,12 @@ header p  { color: var(--dim); font-size: 12px; margin-top: 2px; }
 
 .scene-wrap {
   position: relative;
-  flex: 1 1 auto;                  /* окно занимает всё, что дали */
+  flex: 1 1 auto;
   min-height: 0;
   width: 100%;
   background: #000;
   overflow: hidden;
   display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 #scene {
